@@ -1,0 +1,56 @@
+diff --git a/verl/trainer/ppo/core_algos.py b/verl/trainer/ppo/core_algos.py
+index 5e6a19a..224ce99 100644
+--- a/verl/trainer/ppo/core_algos.py
++++ b/verl/trainer/ppo/core_algos.py
+@@ -690,6 +690,23 @@ def compute_opo_outcome_advantage(
+     return scores, scores
+
+
++def _outcome_returns(token_level_rewards: torch.Tensor, response_mask: torch.Tensor, gamma: float = 1.0):
++    # AgentLoop puts the outcome on the last attended token, which can be a
++    # tool result. Only apply the loss mask after carrying rewards back across
++    # the full trajectory. Padding has zero reward.
++    if gamma == 1.0:
++        return token_level_rewards.flip(dims=[-1]).cumsum(dim=-1).flip(dims=[-1]) * response_mask
++
++    returns = torch.zeros_like(token_level_rewards)
++    running_return = 0
++    for t in reversed(range(token_level_rewards.shape[1])):
++        running_return = token_level_rewards[:, t] + running_return
++        returns[:, t] = running_return
++        # Discount once per policy token, independent of observation length.
++        running_return = torch.where(response_mask[:, t].bool(), gamma * running_return, running_return)
++    return returns * response_mask
++
++
+ @register_adv_est(AdvantageEstimator.REINFORCE_PLUS_PLUS)  # or simply: @register_adv_est("reinforce_plus_plus")
+ def compute_reinforce_plus_plus_outcome_advantage(
+     token_level_rewards: torch.Tensor, response_mask: torch.Tensor, config: Optional[AlgoConfig] = None, **kwargs
+@@ -712,17 +729,8 @@ def compute_reinforce_plus_plus_outcome_advantage(
+             shape: (bs, response_length)
+     """
+     assert config is not None
+-    gamma = config.gamma
+     with torch.no_grad():
+-        returns = torch.zeros_like(token_level_rewards)
+-        running_return = 0
+-
+-        for t in reversed(range(token_level_rewards.shape[1])):
+-            running_return = token_level_rewards[:, t] + gamma * running_return
+-            returns[:, t] = running_return
+-            # Reset after EOS
+-            running_return = running_return * response_mask[:, t]
+-
++        returns = _outcome_returns(token_level_rewards, response_mask, config.gamma)
+         advantages = verl_F.masked_whiten(returns, response_mask)
+         advantages = advantages * response_mask
+
+@@ -759,7 +767,7 @@ def compute_remax_outcome_advantage(
+     """
+
+     with torch.no_grad():
+-        returns = (token_level_rewards * response_mask).flip(dims=[-1]).cumsum(dim=-1).flip(dims=[-1])
++        returns = _outcome_returns(token_level_rewards, response_mask)
+         advantages = returns - reward_baselines.unsqueeze(-1) * response_mask
+
+     return advantages, returns

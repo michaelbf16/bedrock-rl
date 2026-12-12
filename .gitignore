@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.ruff_cache/
+.bedrock/
+/.native-crafting/
+/results/
+/gui-results/
+/crafting-results/
+/outputs/
+/data/
+/examples/equip_pickaxe_grpo/checkpoints/
+/examples/farm_one_log_sdg/datasets/
+/build/
+/dist/

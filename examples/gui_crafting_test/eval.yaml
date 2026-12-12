@@ -1,0 +1,1 @@
+benchmark: bedrock_rl.benchmarks.gui_crafting:CraftingBenchmark
